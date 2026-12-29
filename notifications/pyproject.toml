@@ -1,0 +1,24 @@
+[project]
+name = "notifications"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.170.1",
+    "pydantic>=2.14.4",
+    "uvicorn>=0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+# Pyflakes and pycodestyle errors, plus import sorting (isort rules).
+select = ["E4", "E7", "E9", "F", "I"]

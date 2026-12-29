@@ -2,6 +2,7 @@ from logging import Logger
 
 from fastapi import Depends, FastAPI, status
 from sqlalchemy.orm import Session
+
 from src import dependencies, services, wire
 
 app = FastAPI()

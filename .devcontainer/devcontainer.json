@@ -12,7 +12,7 @@
 	// "forwardPorts": [],
 
 	// Use 'postCreateCommand' to run commands after the container is created.
-	"postCreateCommand": "pip3 install --user -r transactions/requirements.txt",
+	"postCreateCommand": "pip3 install --user uv && cd transactions && uv sync",
 	"customizations": {
 		"vscode": {
 			"extensions": [

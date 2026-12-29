@@ -3,6 +3,7 @@ from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends
+
 from src.components.database import get_db_session
 from src.components.settings import Settings
 

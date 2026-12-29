@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import StaticPool, create_engine
 from sqlalchemy.orm import sessionmaker
+
 from src.components.settings import Settings
 from src.dependencies import get_database, get_settings
 from src.main import app
