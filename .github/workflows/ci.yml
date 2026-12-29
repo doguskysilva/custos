@@ -56,6 +56,7 @@ jobs:
           cache-dependency-glob: |
             libs/contract-testing/uv.lock
             transactions/uv.lock
+            notifications/uv.lock
             fraud-analyzer/uv.lock
 
       - name: Contract library - install
@@ -79,4 +80,12 @@ jobs:
 
       - name: transactions - contract tests
         working-directory: transactions
+        run: uv run python -m pytest tests/contract
+
+      - name: notifications - install
+        working-directory: notifications
+        run: uv sync --locked
+
+      - name: notifications - contract tests
+        working-directory: notifications
         run: uv run python -m pytest tests/contract
