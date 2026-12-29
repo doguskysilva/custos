@@ -29,10 +29,20 @@ Every service exposes `GET /` and `GET /version`.
 
 ## Running
 
-With Docker Compose:
+Each service is a separate [uv](https://docs.astral.sh/uv/) project pinned to
+Python 3.12 (see `.python-version`) and locked in its own `uv.lock`. Docker
+Compose builds the services from those lockfiles:
 
 ```sh
 docker compose up --build
+```
+
+To run one service locally instead, from its folder:
+
+```sh
+cd transactions
+uv sync
+uv run uvicorn src.main:app --reload
 ```
 
 The interactive API documentation of each service is served at `/docs`, for
@@ -61,8 +71,8 @@ clone.
 
 ```sh
 cd transactions
-pip install -r requirements.txt
-python -m pytest
+uv sync
+uv run python -m pytest
 ```
 
 The tests use an in-memory SQLite database.
