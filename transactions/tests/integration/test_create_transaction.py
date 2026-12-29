@@ -24,5 +24,6 @@ def test_create_transaction(client: TestClient, get_database_override: Session):
 
     # assert database
     assert (
-        repository.transaction_by_id(transaction["id"], get_database_override) != None
+        repository.transaction_by_id(transaction["id"], get_database_override)
+        is not None
     )
