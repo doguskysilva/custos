@@ -124,7 +124,7 @@ def _field_problems(name: str, consumer: dict, provider: dict) -> list[str]:
 def _operation(document: dict, method: str, path: str) -> dict:
     try:
         return document["paths"][path][method.lower()]
-    except (KeyError, TypeError):
+    except KeyError, TypeError:
         raise ContractError(f"{method.upper()} {path} is not in the provider's API")
 
 

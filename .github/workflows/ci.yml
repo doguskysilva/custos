@@ -25,6 +25,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.12.0"
+          python-version: "3.14"
           enable-cache: true
           cache-dependency-glob: ${{ matrix.service }}/uv.lock
 
@@ -52,6 +53,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.12.0"
+          python-version: "3.14"
           enable-cache: true
           cache-dependency-glob: |
             libs/contract-testing/uv.lock

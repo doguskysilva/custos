@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 # uv, copied from the official image
 COPY --from=ghcr.io/astral-sh/uv:0.12.0 /uv /uvx /bin/

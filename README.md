@@ -56,7 +56,7 @@ The publish failure is logged and the event is lost.
 ## Running
 
 Each service is a separate [uv](https://docs.astral.sh/uv/) project pinned to
-Python 3.12 (see `.python-version`) and locked in its own `uv.lock`. Docker
+Python 3.14 (see `.python-version`) and locked in its own `uv.lock`. Docker
 Compose builds the services from those lockfiles:
 
 ```sh
