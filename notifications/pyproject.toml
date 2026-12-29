@@ -1,7 +1,7 @@
 [project]
 name = "notifications"
 version = "0.1.0"
-requires-python = ">=3.12"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "fastapi>=0.170.1",
     "faststream-fastapi>=1.5.0",
@@ -21,7 +21,7 @@ dev = [
 
 [tool.ruff]
 line-length = 88
-target-version = "py312"
+target-version = "py314"
 
 [tool.ruff.lint]
 # Pyflakes and pycodestyle errors, plus import sorting (isort rules).
