@@ -75,6 +75,9 @@ uv sync
 uv run python -m pytest
 ```
 
+Lint and format each service with [Ruff](https://docs.astral.sh/ruff/), run
+from its folder: `uv run ruff check` and `uv run ruff format`.
+
 The tests use an in-memory SQLite database.
 
 ## License
