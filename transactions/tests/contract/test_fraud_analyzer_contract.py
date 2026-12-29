@@ -1,27 +1,21 @@
-"""Consumer contract: what transactions sends to and reads from fraud-analyzer."""
+"""Consumer contract: what transactions sends to and reads from fraud-analyzer.
+
+fraud-analyzer's OpenAPI document is generated at test time from its code by
+the shared contract_testing library, so nothing is committed.
+"""
 
 import json
 from pathlib import Path
 
 import httpx
-from jsonschema import Draft202012Validator, FormatChecker
+import pytest
+from contract_testing import request_problems, response_problems
 
+from src.components.fraud_analyzer import FraudAnalysisError
 from src.wire import FraudAnalysisRequest, FraudAnalysisResponse
 from tests.fakes import fraud_client_for
 
-CONTRACTS = Path(__file__).resolve().parents[3] / "contracts" / "fraud-analyzer"
-
-
-def load_schema(name: str) -> dict:
-    return json.loads((CONTRACTS / name).read_text())
-
-
-def validator(schema: dict) -> Draft202012Validator:
-    return Draft202012Validator(schema, format_checker=FormatChecker())
-
-
-REQUEST_SCHEMA = load_schema("analysis-request.schema.json")
-RESPONSE_SCHEMA = load_schema("analysis-response.schema.json")
+PROVIDER = Path(__file__).resolve().parents[3] / "fraud-analyzer"
 
 REQUEST = FraudAnalysisRequest(
     transaction_id=7,
@@ -31,18 +25,19 @@ REQUEST = FraudAnalysisRequest(
 )
 
 
-def answering(status: str):
+def answering(status: str, **extra):
     def handler(request: httpx.Request) -> httpx.Response:
         body = {
             "transaction_id": json.loads(request.content)["transaction_id"],
             "status": status,
+            **extra,
         }
         return httpx.Response(200, json=body)
 
     return handler
 
 
-def test_request_sent_by_client_matches_schema():
+def test_request_sent_by_client_is_accepted_by_provider():
     captured = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -51,26 +46,28 @@ def test_request_sent_by_client_matches_schema():
 
     fraud_client_for(handler).analyze(REQUEST)
 
-    validator(REQUEST_SCHEMA).validate(captured["body"])
+    assert request_problems(PROVIDER, "post", "/analyses", captured["body"]) == []
 
 
-def test_request_schema_rejects_invalid_uuid():
-    # Guards the format checker: without it, uuid would not be enforced.
-    bad = {**json.loads(REQUEST.model_dump_json()), "customer_id": "not-a-uuid"}
+def test_provider_response_is_compatible_with_consumer():
+    consumer = FraudAnalysisResponse.model_json_schema()
 
-    assert not validator(REQUEST_SCHEMA).is_valid(bad)
+    assert response_problems(PROVIDER, "post", "/analyses", consumer) == []
 
 
 def test_client_parses_approved_and_discarded_responses():
     for status in ("approved", "discarded"):
-        client = fraud_client_for(answering(status))
-
-        answer = client.analyze(REQUEST)
+        answer = fraud_client_for(answering(status)).analyze(REQUEST)
 
         assert answer == FraudAnalysisResponse(transaction_id=7, status=status)
-        validator(RESPONSE_SCHEMA).validate(answer.model_dump(mode="json"))
 
 
-def test_wire_field_names_match_schema_properties():
-    assert set(FraudAnalysisRequest.model_fields) == set(REQUEST_SCHEMA["properties"])
-    assert set(FraudAnalysisResponse.model_fields) == set(RESPONSE_SCHEMA["properties"])
+def test_client_accepts_extra_fields_in_response():
+    answer = fraud_client_for(answering("approved", score=0.2)).analyze(REQUEST)
+
+    assert answer.status == "approved"
+
+
+def test_client_rejects_unknown_status():
+    with pytest.raises(FraudAnalysisError):
+        fraud_client_for(answering("pending")).analyze(REQUEST)

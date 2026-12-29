@@ -25,3 +25,7 @@ target-version = "py312"
 [tool.ruff.lint]
 # Pyflakes and pycodestyle errors, plus import sorting (isort rules).
 select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.pytest.ini_options]
+# Shared contract checks live in the repo's libs/ folder, outside this service.
+pythonpath = ["../libs/contract-testing"]

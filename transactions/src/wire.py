@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
 from .models import Status, TransactionBase
 
@@ -16,9 +16,7 @@ class TransactionOut(TransactionBase):
 
 
 class FraudAnalysisRequest(BaseModel):
-    """Body sent to fraud-analyzer POST /analyses (see contracts/)."""
-
-    model_config = ConfigDict(extra="forbid")
+    """Body sent to fraud-analyzer POST /analyses."""
 
     transaction_id: int
     customer_id: UUID
@@ -27,9 +25,11 @@ class FraudAnalysisRequest(BaseModel):
 
 
 class FraudAnalysisResponse(BaseModel):
-    """Answer read from fraud-analyzer POST /analyses (see contracts/)."""
+    """Answer read from fraud-analyzer POST /analyses.
 
-    model_config = ConfigDict(extra="forbid")
+    Unknown fields are ignored. An unknown status is rejected, so the
+    transaction stays in_progress.
+    """
 
     transaction_id: int
     status: Literal["approved", "discarded"]

@@ -78,11 +78,15 @@ example `http://localhost:8081/docs`.
 `amount` is an integer. The response adds the transaction `id` and its `status`.
 
 `POST /analyses` on the `fraud-analyzer` service takes the transaction
-`transaction_id`, `customer_id`, `amount` and `origin`, and answers:
+`transaction_id` and `amount`, and answers:
 
 ```json
 { "transaction_id": 1, "status": "approved" }
 ```
+
+Unknown fields in either request are ignored, so `transactions` may also send
+`customer_id` and `origin`, which `fraud-analyzer` does not use. A missing
+`transaction_id` or `amount` gets a `422`.
 
 Transactions are stored in SQLite at `resources/transactions.db`, inside the
 service folder. The folder and the table are created when the service starts.
@@ -103,12 +107,34 @@ Docker Compose sets `FRAUD_ANALYZER_URL` for `transactions` to
 
 ## Contracts
 
-The JSON Schemas for the calls between `transactions` and `fraud-analyzer` live
-in `contracts/fraud-analyzer/`: `analysis-request.schema.json` and
-`analysis-response.schema.json`. Both services check their side against them in
-`tests/contract/`: `transactions` checks the request it sends and the responses
-it reads, and `fraud-analyzer` checks the requests it accepts and the responses
-it returns.
+The contract between `transactions` (consumer) and `fraud-analyzer` (provider)
+is tolerant: each side ignores fields it does not use. Nothing is committed as a
+schema file. The checks live in `libs/contract-testing/`, a shared library
+(package `contract_testing`) with no knowledge of any one service. It generates
+the provider's OpenAPI document at test time by running the provider's
+`src.main:app` with `uv run` in its folder, and checks:
+
+- the request the consumer sends is accepted by the provider's schema;
+- the response model's required fields are required by the provider too, with
+  compatible types and formats, and any status values the provider can send are
+  ones the consumer knows;
+- anything the checker does not recognise, such as `anyOf` or nullable types,
+  counts as a problem.
+
+Extra fields in a response are fine. An unknown status keeps the transaction
+in_progress. The fraud pair's tests are in `transactions/tests/contract/`.
+
+To add a contract test for a new consumer and provider pair:
+
+1. In the consumer, add `jsonschema` to its dev dependencies and add
+   `pythonpath = ["../libs/contract-testing"]` under `[tool.pytest.ini_options]`
+   in its `pyproject.toml`.
+2. Create `tests/contract/test_<provider>_contract.py`. Use `request_problems`
+   on the body the consumer sends, and `response_problems` with the consumer's
+   response model's `model_json_schema()`. Both take the provider's folder,
+   the HTTP method and the path, and each must return `[]`.
+3. Add the consumer's `uv sync --locked` and `uv run python -m pytest
+   tests/contract` steps to the `contracts` job in `.github/workflows/ci.yml`.
 
 ## Tests
 
@@ -127,12 +153,17 @@ from its folder: `uv run ruff check` and `uv run ruff format`.
 The `transactions` tests use an in-memory SQLite database and a fake
 fraud-analyzer transport, so they make no network calls.
 
-To run the contract tests only: `uv run python -m pytest tests/contract`.
+To run the contract tests only, from `transactions`:
+`uv run python -m pytest tests/contract`. They need `uv` on the PATH. The shared
+library has its own tests, run from `libs/contract-testing` with
+`uv run python -m pytest`.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs these checks for every
 service on pull requests and pushes to `main`: `uv sync --locked`, Ruff lint and
 format check, pytest (without the contract tests), and `docker build`. A separate
-`contracts` job runs the contract tests for `transactions` and `fraud-analyzer`.
+`contracts` job checks the shared library in `libs/contract-testing` (lint,
+format, tests) and then runs `uv run python -m pytest tests/contract` in
+`transactions`, which also generates `fraud-analyzer`'s OpenAPI document.
 
 ## License
 

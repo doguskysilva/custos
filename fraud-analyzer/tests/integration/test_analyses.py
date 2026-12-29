@@ -54,3 +54,19 @@ def test_analysis_is_repeatable(client: TestClient):
     second = client.post("/analyses", json=PAYLOAD).json()
 
     assert first == second
+
+
+def test_extra_fields_are_accepted(client: TestClient):
+    response = client.post(
+        "/analyses",
+        json={**PAYLOAD, "channel": "mobile", "origin": "web"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"transaction_id": 1, "status": "approved"}
+
+
+def test_missing_required_field_is_rejected(client: TestClient):
+    body = {k: v for k, v in PAYLOAD.items() if k != "amount"}
+
+    assert client.post("/analyses", json=body).status_code == 422

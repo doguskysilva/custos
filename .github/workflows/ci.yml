@@ -44,15 +44,8 @@ jobs:
         run: docker build .
 
   contracts:
-    name: contracts (${{ matrix.service }})
+    name: contracts
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        service: [transactions, fraud-analyzer]
-    defaults:
-      run:
-        working-directory: ${{ matrix.service }}
     steps:
       - uses: actions/checkout@v7
 
@@ -60,10 +53,30 @@ jobs:
         with:
           version: "0.12.0"
           enable-cache: true
-          cache-dependency-glob: ${{ matrix.service }}/uv.lock
+          cache-dependency-glob: |
+            libs/contract-testing/uv.lock
+            transactions/uv.lock
+            fraud-analyzer/uv.lock
 
-      - name: Install dependencies
+      - name: Contract library - install
+        working-directory: libs/contract-testing
         run: uv sync --locked
 
-      - name: Contract tests
+      - name: Contract library - lint
+        working-directory: libs/contract-testing
+        run: |
+          uv run ruff check
+          uv run ruff format --check
+
+      - name: Contract library - tests
+        working-directory: libs/contract-testing
+        run: uv run python -m pytest
+
+      # One pair of steps per consumer. Add a consumer by copying them.
+      - name: transactions - install
+        working-directory: transactions
+        run: uv sync --locked
+
+      - name: transactions - contract tests
+        working-directory: transactions
         run: uv run python -m pytest tests/contract
