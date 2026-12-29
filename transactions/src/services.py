@@ -3,8 +3,15 @@ from logging import Logger
 from sqlmodel import Session
 
 from src import repository
+from src.components.events import FINAL_STATUSES
 from src.components.fraud_analyzer import FraudAnalysisError, FraudAnalyzerClient
-from src.wire import FraudAnalysisRequest, TransactionIn, TransactionOut
+from src.wire import (
+    FraudAnalysisRequest,
+    NotificationType,
+    TransactionEvent,
+    TransactionIn,
+    TransactionOut,
+)
 
 
 def create_transaction(
@@ -35,3 +42,18 @@ def create_transaction(
         return saved
 
     return repository.update_status(saved.id, answer.status, db)
+
+
+def transaction_event(
+    transaction: TransactionOut, notification_type: NotificationType
+) -> TransactionEvent | None:
+    """The event for a final transaction, or None while it is in_progress."""
+    if transaction.status not in FINAL_STATUSES:
+        return None
+    return TransactionEvent(
+        transaction_id=transaction.id,
+        customer_id=transaction.customer_id,
+        amount=transaction.amount,
+        status=transaction.status,
+        notification_type=notification_type,
+    )

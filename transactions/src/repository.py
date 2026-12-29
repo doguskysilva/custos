@@ -7,7 +7,9 @@ from src.wire import TransactionIn, TransactionOut
 
 
 def store_transaction(transaction: TransactionIn, db: Session) -> TransactionOut:
-    db_transaction = Transaction(**transaction.model_dump())
+    db_transaction = Transaction(
+        **transaction.model_dump(exclude={"notification_type"})
+    )
 
     db.add(db_transaction)
     db.commit()
