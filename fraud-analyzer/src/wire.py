@@ -1,24 +1,20 @@
 from typing import Literal
-from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
 
 class AnalysisRequest(BaseModel):
-    """Body of POST /analyses (see contracts/)."""
+    """Body of POST /analyses. Only the fields this service uses are declared.
 
-    model_config = ConfigDict(extra="forbid")
+    Unknown fields are ignored, so callers may send more than this.
+    """
 
     transaction_id: int
-    customer_id: UUID
     amount: int
-    origin: str
 
 
 class AnalysisResponse(BaseModel):
-    """Answer of POST /analyses (see contracts/)."""
-
-    model_config = ConfigDict(extra="forbid")
+    """Answer of POST /analyses."""
 
     transaction_id: int
     status: Literal["approved", "discarded"]
