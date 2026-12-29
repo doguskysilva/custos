@@ -38,7 +38,32 @@ jobs:
         run: uv run ruff format --check
 
       - name: Test
-        run: uv run python -m pytest
+        run: uv run python -m pytest --ignore=tests/contract
 
       - name: Build image
         run: docker build .
+
+  contracts:
+    name: contracts (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [transactions, fraud-analyzer]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.12.0"
+          enable-cache: true
+          cache-dependency-glob: ${{ matrix.service }}/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Contract tests
+        run: uv run python -m pytest tests/contract
