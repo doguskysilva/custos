@@ -1,26 +1,25 @@
 from typing import Optional
 
-from sqlalchemy.orm import Session
+from sqlmodel import Session
 
-from src import schemas
 from src.models import Transaction
-from src.wire import TransactionIn
+from src.wire import TransactionIn, TransactionOut
 
 
-def store_transaction(transaction: TransactionIn, db: Session) -> Transaction:
-    db_transaction = schemas.Transaction(**transaction.model_dump())
+def store_transaction(transaction: TransactionIn, db: Session) -> TransactionOut:
+    db_transaction = Transaction(**transaction.model_dump())
 
     db.add(db_transaction)
     db.commit()
     db.refresh(db_transaction)
 
-    return Transaction.model_validate(db_transaction)
+    return TransactionOut.model_validate(db_transaction)
 
 
-def transaction_by_id(id: int, db: Session) -> Optional[Transaction]:
-    transaction = db.get(schemas.Transaction, id)
+def transaction_by_id(id: int, db: Session) -> Optional[TransactionOut]:
+    transaction = db.get(Transaction, id)
 
     if transaction is None:
         return None
 
-    return Transaction.model_validate(transaction)
+    return TransactionOut.model_validate(transaction)
