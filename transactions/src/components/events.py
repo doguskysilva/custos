@@ -3,9 +3,9 @@ from logging import Logger
 
 from faststream.rabbit import (
     ExchangeType,
+    RabbitBroker,
     RabbitExchange,
     RabbitPublisher,
-    RabbitRouter,
 )
 
 from src.components.settings import Settings
@@ -16,11 +16,11 @@ FINAL_STATUSES = ("approved", "discarded")
 
 
 def add_publishers(
-    router: RabbitRouter, settings: Settings
+    broker: RabbitBroker, settings: Settings
 ) -> dict[str, RabbitPublisher]:
     """One registered publisher per final status, so AsyncAPI lists them."""
     return {
-        status: router.publisher(
+        status: broker.publisher(
             exchange=EXCHANGE,
             routing_key=f"transaction.{status}",
             # Persistent message. mandatory=False: with no queue bound, the

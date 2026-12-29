@@ -151,6 +151,19 @@ rabbit = [
 ]
 
 [[package]]
+name = "faststream-fastapi"
+version = "1.5.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "faststream" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/89/41/8b442c4888b789ae795975c862a403abab455b05110d01f91a8ac2732e61/faststream_fastapi-1.5.0.tar.gz", hash = "sha256:0062ad1cbc011fc7e07dc02a0c3ca7e30e5aab655240cc0cfd3b53f0b3816cf7", size = 16196, upload-time = "2026-11-20T18:02:34.384Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/34/9e/0e310fccd93666ef2ba19c5924175d5c0ffd8b5e8b400ea688d4ca83e8e0/faststream_fastapi-1.5.0-py3-none-any.whl", hash = "sha256:8e95a90f69652d315396c17335ad7da7ab67a9dd0376ed3c580b354d10bde84e", size = 22790, upload-time = "2026-11-20T18:02:33.157Z" },
+]
+
+[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -949,6 +962,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
     { name = "faststream", extra = ["rabbit"] },
+    { name = "faststream-fastapi" },
     { name = "httpx" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -967,6 +981,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.170.1" },
     { name = "faststream", extras = ["rabbit"], specifier = ">=0.7.9" },
+    { name = "faststream-fastapi", specifier = ">=1.5.0" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },

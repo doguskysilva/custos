@@ -3,7 +3,8 @@ from contextlib import asynccontextmanager
 from logging import Logger
 
 from fastapi import BackgroundTasks, Depends, FastAPI, status
-from faststream.rabbit.fastapi import RabbitRouter
+from faststream.rabbit import RabbitBroker
+from faststream_fastapi import FastStreamAPI
 from sqlmodel import Session
 
 from src import dependencies, services, wire
@@ -12,47 +13,62 @@ from src.components.events import add_publishers, publish_event
 from src.components.fraud_analyzer import FraudAnalyzerClient
 
 settings = dependencies.get_settings()
-# fail_fast=False and no schema route: the AsyncAPI document comes from code.
-broker = RabbitRouter(settings.rabbitmq_url, fail_fast=False, schema_url=None)
+# fail_fast=False: a missing RabbitMQ must not fail the connection attempt.
+broker = RabbitBroker(settings.rabbitmq_url, fail_fast=False)
 publishers = add_publishers(broker, settings)
 
+_connecting: list[asyncio.Task] = []
 
-def _log_broker_start_failure(task: asyncio.Task) -> None:
+
+def _log_start_failure(task: asyncio.Task) -> None:
     if not task.cancelled() and task.exception() is not None:
         dependencies.get_logger().warning(
             "RabbitMQ broker did not start: %s", task.exception()
         )
 
 
+async def _start_in_background(rabbit: RabbitBroker) -> None:
+    """Start the broker without waiting: start() blocks while RabbitMQ is down."""
+    task = asyncio.create_task(rabbit.start())
+    task.add_done_callback(_log_start_failure)
+    _connecting.append(task)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_database(dependencies.get_settings())
-
-    # Connect in the background: start() waits for RabbitMQ, which must not
-    # stop the service from starting or serving requests.
-    connecting = asyncio.create_task(broker.broker.start())
-    connecting.add_done_callback(_log_broker_start_failure)
     try:
         yield
     finally:
-        connecting.cancel()
-        await broker.broker.stop()
+        for task in _connecting:
+            task.cancel()
+        _connecting.clear()
 
 
-app = FastAPI(lifespan=lifespan)
+# The FastAPI application. Routes and dependency overrides live here.
+api = FastAPI(lifespan=lifespan)
+
+# What uvicorn serves. It runs the lifespan above, then connects the broker.
+# asyncapi_path=None: no AsyncAPI HTTP routes are added to the app.
+app = FastStreamAPI(
+    broker,
+    application=api,
+    asyncapi_path=None,
+    connection_hook=_start_in_background,
+)
 
 
-@app.get("/")
+@api.get("/")
 def read_root():
     return {"service": "transactions"}
 
 
-@app.get("/version")
+@api.get("/version")
 def version():
     return {"service": "transactions", "version": "0.0.1"}
 
 
-@app.post(
+@api.post(
     "/transactions",
     status_code=status.HTTP_201_CREATED,
     response_model=wire.TransactionOut,

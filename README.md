@@ -127,7 +127,7 @@ The AsyncAPI document lists both channels and the event schema. To get it from
 code, run from the `transactions` folder:
 
 ```sh
-uv run python -c "import json; from src.main import broker; print(json.dumps(broker.schema.to_specification().to_jsonable(), indent=2))"
+uv run python -c "import json; from src.main import app; print(json.dumps(app.schema.to_specification().to_jsonable(), indent=2))"
 ```
 
 ## Configuration

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src import dependencies
-from src.main import app, publishers
+from src.main import api, app, publishers
 from src.models import Transaction
 from tests.fakes import fraud_client_for, unreachable
 
@@ -26,7 +26,7 @@ def answer_with(status: str) -> None:
             200, json={"transaction_id": transaction_id, "status": status}
         )
 
-    app.dependency_overrides[dependencies.get_fraud_client] = lambda: fraud_client_for(
+    api.dependency_overrides[dependencies.get_fraud_client] = lambda: fraud_client_for(
         handler
     )
 
@@ -37,7 +37,7 @@ def published(status: str) -> list[dict]:
 
 @pytest.fixture(autouse=True)
 def analyzer_down_by_default():
-    app.dependency_overrides[dependencies.get_fraud_client] = lambda: fraud_client_for(
+    api.dependency_overrides[dependencies.get_fraud_client] = lambda: fraud_client_for(
         unreachable
     )
 
@@ -166,9 +166,7 @@ def test_broker_failure_does_not_affect_the_post(
 
 
 def test_asyncapi_lists_both_published_events(in_memory_broker):
-    from src.main import broker
-
-    document = broker.schema.to_specification().to_jsonable()
+    document = app.schema.to_specification().to_jsonable()
 
     assert "transaction.approved" in str(document["channels"])
     assert "transaction.discarded" in str(document["channels"])
