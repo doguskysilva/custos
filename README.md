@@ -109,10 +109,12 @@ Docker Compose sets `FRAUD_ANALYZER_URL` for `transactions` to
 
 The contract between `transactions` (consumer) and `fraud-analyzer` (provider)
 is tolerant: each side ignores fields it does not use. Nothing is committed as a
-schema file. `transactions/tests/contract/` generates `fraud-analyzer`'s OpenAPI
-document at test time, with `uv run` in the `fraud-analyzer` folder, and checks:
+schema file. The checks live in `libs/contract-testing/`, a shared library
+(package `contract_testing`) with no knowledge of any one service. It generates
+the provider's OpenAPI document at test time by running the provider's
+`src.main:app` with `uv run` in its folder, and checks:
 
-- the request `transactions` sends is accepted by the provider's schema;
+- the request the consumer sends is accepted by the provider's schema;
 - the response model's required fields are required by the provider too, with
   compatible types and formats, and any status values the provider can send are
   ones the consumer knows;
@@ -120,7 +122,19 @@ document at test time, with `uv run` in the `fraud-analyzer` folder, and checks:
   counts as a problem.
 
 Extra fields in a response are fine. An unknown status keeps the transaction
-in_progress.
+in_progress. The fraud pair's tests are in `transactions/tests/contract/`.
+
+To add a contract test for a new consumer and provider pair:
+
+1. In the consumer, add `jsonschema` to its dev dependencies and add
+   `pythonpath = ["../libs/contract-testing"]` under `[tool.pytest.ini_options]`
+   in its `pyproject.toml`.
+2. Create `tests/contract/test_<provider>_contract.py`. Use `request_problems`
+   on the body the consumer sends, and `response_problems` with the consumer's
+   response model's `model_json_schema()`. Both take the provider's folder,
+   the HTTP method and the path, and each must return `[]`.
+3. Add the consumer's `uv sync --locked` and `uv run python -m pytest
+   tests/contract` steps to the `contracts` job in `.github/workflows/ci.yml`.
 
 ## Tests
 
@@ -140,13 +154,16 @@ The `transactions` tests use an in-memory SQLite database and a fake
 fraud-analyzer transport, so they make no network calls.
 
 To run the contract tests only, from `transactions`:
-`uv run python -m pytest tests/contract`. They need `uv` on the PATH.
+`uv run python -m pytest tests/contract`. They need `uv` on the PATH. The shared
+library has its own tests, run from `libs/contract-testing` with
+`uv run python -m pytest`.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs these checks for every
 service on pull requests and pushes to `main`: `uv sync --locked`, Ruff lint and
 format check, pytest (without the contract tests), and `docker build`. A separate
-`contracts` job runs `uv run python -m pytest tests/contract` in `transactions`,
-which also generates `fraud-analyzer`'s OpenAPI document.
+`contracts` job checks the shared library in `libs/contract-testing` (lint,
+format, tests) and then runs `uv run python -m pytest tests/contract` in
+`transactions`, which also generates `fraud-analyzer`'s OpenAPI document.
 
 ## License
 

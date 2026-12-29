@@ -1,20 +1,25 @@
-"""Tolerant-reader checks of fraud-analyzer's OpenAPI document.
+"""Tolerant-reader checks of one provider operation against a consumer.
 
-Every check returns a list of problems. An empty list means compatible.
+Each check returns a list of problems. An empty list means compatible.
 Anything the checker does not recognise is a problem, never a pass.
 """
 
+from pathlib import Path
 from typing import Any
 
 from jsonschema import Draft202012Validator, FormatChecker
 
-ANALYSES = "/analyses"
-REF_PREFIX = "#/components/schemas/"
+from contract_testing.provider import load_openapi
 
-# Keywords the checker understands on a property. Anything else fails.
+REF_PREFIX = "#/components/schemas/"
+JSON = "application/json"
+
+# Keywords understood on a property. Anything else is a problem.
 PROPERTY_KEYWORDS = {"type", "format", "enum", "title", "description"}
-# Keywords the checker understands on a response object schema.
+# Keywords understood on an object schema. The consumer's must not use
+# additionalProperties, which would make it reject extra fields.
 OBJECT_KEYWORDS = {"type", "properties", "required", "title", "description"}
+PROVIDER_OBJECT_KEYWORDS = OBJECT_KEYWORDS | {"additionalProperties"}
 
 
 class ContractError(Exception):
@@ -38,37 +43,49 @@ def resolve(schema: Any, components: dict, seen: tuple = ()) -> Any:
     return {key: resolve(value, components, seen) for key, value in schema.items()}
 
 
-def _operation(openapi: dict, path: str, method: str) -> dict:
+def _document(provider_dir: Path, document: dict | None) -> dict:
+    return document if document is not None else load_openapi(Path(provider_dir))
+
+
+def _media_schema(operation: dict, status: str | None) -> dict:
+    """The resolved JSON schema of a request body or a response."""
     try:
-        return openapi["paths"][path][method]
+        if status is None:
+            media = operation["requestBody"]["content"][JSON]
+        else:
+            media = operation["responses"][status]["content"][JSON]
+    except KeyError:
+        where = "request body" if status is None else f"{status} response"
+        raise ContractError(f"no JSON {where} for this operation")
+    return media["schema"]
+
+
+def _operation(document: dict, method: str, path: str) -> tuple[dict, dict]:
+    try:
+        operation = document["paths"][path][method.lower()]
     except (KeyError, TypeError):
         raise ContractError(f"{method.upper()} {path} is not in the provider's API")
+    components = document.get("components", {}).get("schemas", {})
+    return operation, components
 
 
-def _request_schema(openapi: dict) -> dict:
-    operation = _operation(openapi, ANALYSES, "post")
+def request_problems(
+    provider_dir: Path,
+    method: str,
+    path: str,
+    body: dict,
+    *,
+    document: dict | None = None,
+) -> list[str]:
+    """Problems that stop the provider accepting this request body."""
     try:
-        schema = operation["requestBody"]["content"]["application/json"]["schema"]
-    except KeyError:
-        raise ContractError("POST /analyses has no JSON request body")
-    return resolve(schema, openapi.get("components", {}).get("schemas", {}))
-
-
-def _response_schema(openapi: dict) -> dict:
-    operation = _operation(openapi, ANALYSES, "post")
-    try:
-        schema = operation["responses"]["200"]["content"]["application/json"]["schema"]
-    except KeyError:
-        raise ContractError("POST /analyses has no 200 JSON response")
-    return resolve(schema, openapi.get("components", {}).get("schemas", {}))
-
-
-def request_problems(body: dict, openapi: dict) -> list[str]:
-    """Problems that stop the provider from accepting this request body."""
-    try:
-        schema = _request_schema(openapi)
+        operation, components = _operation(
+            _document(provider_dir, document), method, path
+        )
+        schema = resolve(_media_schema(operation, None), components)
     except ContractError as exc:
         return [str(exc)]
+
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
     return [
         f"{'/'.join(str(p) for p in error.path) or 'body'}: {error.message}"
@@ -104,19 +121,33 @@ def _field_problems(name: str, consumer: dict, provider: dict) -> list[str]:
     return problems
 
 
-def response_problems(consumer: dict, openapi: dict) -> list[str]:
-    """Problems that stop the consumer's response model reading the provider's answer.
+def response_problems(
+    provider_dir: Path,
+    method: str,
+    path: str,
+    consumer: dict,
+    status: str = "200",
+    *,
+    document: dict | None = None,
+) -> list[str]:
+    """Problems that stop the consumer reading the provider's response.
 
-    `consumer` is the consumer's JSON Schema, e.g. FraudAnalysisResponse.model_json_schema().
+    `consumer` is the JSON Schema of the consumer's response model, e.g.
+    Model.model_json_schema(). Every field it requires must be required by the
+    provider too, with the same type and format, and the provider's enum values
+    must be a subset of the consumer's. Extra provider fields are fine.
     """
     try:
-        provider = _response_schema(openapi)
+        operation, components = _operation(
+            _document(provider_dir, document), method, path
+        )
+        provider = resolve(_media_schema(operation, status), components)
     except ContractError as exc:
         return [str(exc)]
 
-    unknown = set(provider) - OBJECT_KEYWORDS - {"additionalProperties"}
+    unknown = set(provider) - PROVIDER_OBJECT_KEYWORDS
     if unknown or provider.get("type") != "object":
-        return [f"response schema is not a plain object: keywords {sorted(unknown)}"]
+        return [f"response is not a plain object: keywords {sorted(unknown)}"]
 
     unknown = set(consumer) - OBJECT_KEYWORDS
     if unknown or consumer.get("type") != "object":

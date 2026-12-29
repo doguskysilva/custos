@@ -1,0 +1,21 @@
+[project]
+name = "contract-testing"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "jsonschema>=4.26.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+# Pyflakes and pycodestyle errors, plus import sorting (isort rules).
+select = ["E4", "E7", "E9", "F", "I"]
