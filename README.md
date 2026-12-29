@@ -15,8 +15,8 @@ that fraud is caught before a transaction is approved.
 This is an early skeleton. `transactions` stores each transaction, asks
 `fraud-analyzer` whether to approve it over HTTP, records the answer, and
 publishes an event to RabbitMQ once the transaction is final. `fraud-analyzer`
-applies a simple amount rule. Nothing consumes the events yet, and
-`notifications` does not take part in the flow.
+applies a simple amount rule. `notifications` consumes the events and logs the
+notification it would send. It sends nothing yet.
 
 ## Services
 
@@ -24,7 +24,7 @@ applies a simple amount rule. Nothing consumes the events yet, and
 | ---------------- | ---- | ----------------------------------------------------------- |
 | `transactions`   | 8081 | Creates transactions, asks `fraud-analyzer`, publishes events |
 | `fraud-analyzer` | 8082 | Analyses a transaction and answers approved or discarded    |
-| `notifications`  | 8083 | Reports its name and version                                |
+| `notifications`  | 8083 | Consumes transaction events and logs the notification it would send |
 | `rabbitmq`       | 5672, 15672 | Message broker; the management UI is on 15672        |
 
 Every service exposes `GET /` and `GET /version`.
@@ -48,6 +48,10 @@ still returns `201`.
 
 If RabbitMQ is down, the service still starts and the POST still returns `201`.
 The publish failure is logged and the event is lost.
+
+7. `notifications` consumes each event from its queue, `notifications.transactions`.
+   It logs the channel it would use (`email`, `push` or `sms`), skips events it
+   has already seen, and rejects events it cannot read (see below).
 
 ## Running
 
@@ -120,8 +124,9 @@ persistent messages, using the routing keys `transaction.approved` and
 }
 ```
 
-**Messages are dropped until a consumer declares and binds a queue.** Nothing in
-this repository does that yet. Publishing does not fail when no queue is bound.
+**Messages are dropped until a consumer declares and binds a queue.** Publishing
+does not fail when no queue is bound. `notifications` declares and binds its
+queue, so events are kept once it is running.
 
 The AsyncAPI document lists both channels and the event schema. To get it from
 code, run from the `transactions` folder:
@@ -142,9 +147,34 @@ Settings are read from environment variables.
 | `transactions`   | `RABBITMQ_URL`        | `amqp://guest:guest@localhost:5672/` |
 | `transactions`   | `PUBLISH_TIMEOUT`     | `2.0` seconds                 |
 | `fraud-analyzer` | `AMOUNT_LIMIT`        | `10000`                       |
+| `notifications`  | `RABBITMQ_URL`        | `amqp://guest:guest@localhost:5672/` |
+| `notifications`  | `SEEN_EVENTS_LIMIT`   | `10000` event ids             |
 
 Docker Compose sets `FRAUD_ANALYZER_URL` for `transactions` to
 `http://app_fraud_analyzer:80`, the analyzer's address on the Compose network.
+Compose sets `RABBITMQ_URL` to `rabbitmq` for `transactions` and `notifications`,
+and both wait for RabbitMQ to be healthy before starting.
+
+### Notifications
+
+`notifications` declares the durable queue `notifications.transactions`, bound to
+the `transactions` exchange with the routing key `transaction.*`. It reads only
+the fields it uses (`event_id`, `transaction_id`, `status`, `notification_type`)
+and ignores the rest. For each event it logs one line, for example
+`Would send a push notification for transaction 1 (approved)`. It sends nothing.
+
+- **Duplicates:** the most recent `SEEN_EVENTS_LIMIT` event ids are remembered in
+  memory, and a repeated `event_id` is logged and skipped. **This memory does
+  not survive a restart.** After a restart, an event redelivered by RabbitMQ is
+  handled again.
+- **Dead letters:** a message that cannot be read, such as invalid JSON, a
+  missing field, or an unknown status or notification type, is rejected without
+  requeue. RabbitMQ then moves it to the dead-letter exchange `notifications.dlx`,
+  which delivers it to the queue `notifications.transactions.dlq`. That queue has
+  no consumer, so the messages stay there for inspection.
+- **Broker down:** the service starts and serves HTTP while RabbitMQ is down. It
+  connects in the background, declares its queues, and starts consuming when
+  RabbitMQ is reachable.
 
 ## Contracts
 
@@ -165,17 +195,28 @@ the provider's OpenAPI document at test time by running the provider's
 Extra fields in a response are fine. An unknown status keeps the transaction
 in_progress. The fraud pair's tests are in `transactions/tests/contract/`.
 
+The same library checks the events that `transactions` publishes against what
+`notifications` reads. It generates the provider's AsyncAPI document with
+`app.schema.to_specification().to_jsonable()`, finds the single message on the
+channel (`transaction.approved` or `transaction.discarded`), and applies the same
+rules: the consumer's required fields must be required by the producer, with the
+same type and format, and the producer's enum values must be a subset of the
+consumer's. The pair's tests are in `notifications/tests/contract/`.
+
 To add a contract test for a new consumer and provider pair:
 
 1. In the consumer, add `jsonschema` to its dev dependencies and add
    `pythonpath = ["../libs/contract-testing"]` under `[tool.pytest.ini_options]`
    in its `pyproject.toml`.
-2. Create `tests/contract/test_<provider>_contract.py`. Use `request_problems`
-   on the body the consumer sends, and `response_problems` with the consumer's
-   response model's `model_json_schema()`. Both take the provider's folder,
-   the HTTP method and the path, and each must return `[]`.
+2. Create `tests/contract/test_<provider>_contract.py`. For HTTP, use
+   `request_problems` on the body the consumer sends and `response_problems`
+   with the consumer's response model's `model_json_schema()`. For events, use
+   `message_problems` with the channel name and the consumer's message model's
+   `model_json_schema()`. Each takes the provider's folder, and each must
+   return `[]`.
 3. Add the consumer's `uv sync --locked` and `uv run python -m pytest
-   tests/contract` steps to the `contracts` job in `.github/workflows/ci.yml`.
+   tests/contract` steps to the `contracts` job in `.github/workflows/ci.yml`,
+   and its `uv.lock` to the cache glob.
 
 ## Tests
 
@@ -193,7 +234,8 @@ from its folder: `uv run ruff check` and `uv run ruff format`.
 
 The `transactions` tests use an in-memory SQLite database, a fake
 fraud-analyzer transport, and FastStream's in-memory RabbitMQ broker, so they
-need no server and make no network calls.
+need no server and make no network calls. `notifications` tests use the same
+in-memory broker.
 
 To run the contract tests only, from `transactions`:
 `uv run python -m pytest tests/contract`. They need `uv` on the PATH. The shared
@@ -205,7 +247,8 @@ service on pull requests and pushes to `main`: `uv sync --locked`, Ruff lint and
 format check, pytest (without the contract tests), and `docker build`. A separate
 `contracts` job checks the shared library in `libs/contract-testing` (lint,
 format, tests) and then runs `uv run python -m pytest tests/contract` in
-`transactions`, which also generates `fraud-analyzer`'s OpenAPI document.
+`transactions`, `fraud-analyzer` and `notifications`. Those runs generate the
+providers' documents.
 
 ## License
 

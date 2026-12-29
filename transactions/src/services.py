@@ -1,4 +1,6 @@
+from datetime import UTC, datetime
 from logging import Logger
+from uuid import uuid4
 
 from sqlmodel import Session
 
@@ -51,6 +53,8 @@ def transaction_event(
     if transaction.status not in FINAL_STATUSES:
         return None
     return TransactionEvent(
+        event_id=uuid4(),
+        occurred_at=datetime.now(UTC),
         transaction_id=transaction.id,
         customer_id=transaction.customer_id,
         amount=transaction.amount,
