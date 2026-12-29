@@ -3,15 +3,15 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from src.dependencies import get_fraud_client, get_settings
-from src.main import app
+from src.main import api, app
 from tests.fakes import fraud_client_for, unreachable
 
 
-def test_startup_creates_database(tmp_path: Path, monkeypatch):
+def test_startup_creates_database(tmp_path: Path, monkeypatch, in_memory_broker):
     database = tmp_path / "resources" / "transactions.db"
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{database}")
-    monkeypatch.setattr(app, "dependency_overrides", {})
-    app.dependency_overrides[get_fraud_client] = lambda: fraud_client_for(unreachable)
+    monkeypatch.setattr(api, "dependency_overrides", {})
+    api.dependency_overrides[get_fraud_client] = lambda: fraud_client_for(unreachable)
     get_settings.cache_clear()
 
     payload = {

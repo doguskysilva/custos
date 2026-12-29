@@ -1,4 +1,15 @@
 services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: rabbitmq
+    ports:
+      - 5672:5672
+      - 15672:15672
+    healthcheck:
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
   app_transactions:
     build: ./transactions
     container_name: transactions
@@ -7,6 +18,10 @@ services:
       - 8081:80
     environment:
       - FRAUD_ANALYZER_URL=http://app_fraud_analyzer:80
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
     volumes:
       - ./transactions:/app
   app_fraud_analyzer:

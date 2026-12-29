@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.dependencies import get_fraud_client
-from src.main import app
+from src.main import api
 from src.repository import transaction_by_id
 from tests.fakes import fraud_client_for
 
@@ -18,7 +18,7 @@ PAYLOAD = {
 
 
 def answer_with(handler):
-    app.dependency_overrides[get_fraud_client] = lambda: fraud_client_for(handler)
+    api.dependency_overrides[get_fraud_client] = lambda: fraud_client_for(handler)
 
 
 def verdict(status: str):

@@ -13,18 +13,19 @@ that fraud is caught before a transaction is approved.
 ## Status
 
 This is an early skeleton. `transactions` stores each transaction, asks
-`fraud-analyzer` whether to approve it over HTTP, and records the answer.
-`fraud-analyzer` applies a simple amount rule. There is no message broker yet,
-so the event-driven part is still to be built, and `notifications` does not
-take part in the flow.
+`fraud-analyzer` whether to approve it over HTTP, records the answer, and
+publishes an event to RabbitMQ once the transaction is final. `fraud-analyzer`
+applies a simple amount rule. Nothing consumes the events yet, and
+`notifications` does not take part in the flow.
 
 ## Services
 
-| Service          | Port | Current behavior                                          |
-| ---------------- | ---- | --------------------------------------------------------- |
-| `transactions`   | 8081 | Creates transactions, asks `fraud-analyzer` to approve them |
-| `fraud-analyzer` | 8082 | Analyses a transaction and answers approved or discarded  |
-| `notifications`  | 8083 | Reports its name and version                              |
+| Service          | Port | Current behavior                                            |
+| ---------------- | ---- | ----------------------------------------------------------- |
+| `transactions`   | 8081 | Creates transactions, asks `fraud-analyzer`, publishes events |
+| `fraud-analyzer` | 8082 | Analyses a transaction and answers approved or discarded    |
+| `notifications`  | 8083 | Reports its name and version                                |
+| `rabbitmq`       | 5672, 15672 | Message broker; the management UI is on 15672        |
 
 Every service exposes `GET /` and `GET /version`.
 
@@ -37,10 +38,16 @@ Every service exposes `GET /` and `GET /version`.
 4. `fraud-analyzer` answers `discarded` when the amount is above the limit,
    otherwise `approved`. It stores and publishes nothing.
 5. `transactions` saves that status and returns `201` with the final status.
+6. If the status is `approved` or `discarded`, `transactions` publishes an event
+   after the response is sent. Nothing is published while the status is
+   `in_progress`.
 
 If `fraud-analyzer` is unreachable, times out, returns an error, or returns an
 invalid body, `transactions` logs a warning, keeps the status `in_progress`, and
 still returns `201`.
+
+If RabbitMQ is down, the service still starts and the POST still returns `201`.
+The publish failure is logged and the event is lost.
 
 ## Running
 
@@ -77,6 +84,10 @@ example `http://localhost:8081/docs`.
 
 `amount` is an integer. The response adds the transaction `id` and its `status`.
 
+`notification_type` is optional: `"email"`, `"push"` or `"sms"`, defaulting to
+`"push"`. Any other value gets a `422`. It is not stored and not in the
+response. It only goes into the published event.
+
 `POST /analyses` on the `fraud-analyzer` service takes the transaction
 `transaction_id` and `amount`, and answers:
 
@@ -91,6 +102,34 @@ Unknown fields in either request are ignored, so `transactions` may also send
 Transactions are stored in SQLite at `resources/transactions.db`, inside the
 service folder. The folder and the table are created when the service starts.
 
+### Events
+
+`transactions` publishes to the durable topic exchange `transactions`, with
+persistent messages, using the routing keys `transaction.approved` and
+`transaction.discarded`. The body is JSON:
+
+```json
+{
+  "event_id": "5c6af064-3cc1-4386-b3ea-50cec76b50a1",
+  "occurred_at": "2026-12-29T04:16:56.796733Z",
+  "transaction_id": 1,
+  "customer_id": "a80fdc63-d71f-4a4e-a697-f607b940c0ae",
+  "amount": 42,
+  "status": "approved",
+  "notification_type": "push"
+}
+```
+
+**Messages are dropped until a consumer declares and binds a queue.** Nothing in
+this repository does that yet. Publishing does not fail when no queue is bound.
+
+The AsyncAPI document lists both channels and the event schema. To get it from
+code, run from the `transactions` folder:
+
+```sh
+uv run python -c "import json; from src.main import app; print(json.dumps(app.schema.to_specification().to_jsonable(), indent=2))"
+```
+
 ## Configuration
 
 Settings are read from environment variables.
@@ -100,6 +139,8 @@ Settings are read from environment variables.
 | `transactions`   | `DATABASE_URL`        | `sqlite:///resources/transactions.db` |
 | `transactions`   | `FRAUD_ANALYZER_URL`  | `http://localhost:8082`       |
 | `transactions`   | `FRAUD_ANALYZER_TIMEOUT` | `2.0` seconds              |
+| `transactions`   | `RABBITMQ_URL`        | `amqp://guest:guest@localhost:5672/` |
+| `transactions`   | `PUBLISH_TIMEOUT`     | `2.0` seconds                 |
 | `fraud-analyzer` | `AMOUNT_LIMIT`        | `10000`                       |
 
 Docker Compose sets `FRAUD_ANALYZER_URL` for `transactions` to
@@ -150,8 +191,9 @@ uv run python -m pytest
 Lint and format each service with [Ruff](https://docs.astral.sh/ruff/), run
 from its folder: `uv run ruff check` and `uv run ruff format`.
 
-The `transactions` tests use an in-memory SQLite database and a fake
-fraud-analyzer transport, so they make no network calls.
+The `transactions` tests use an in-memory SQLite database, a fake
+fraud-analyzer transport, and FastStream's in-memory RabbitMQ broker, so they
+need no server and make no network calls.
 
 To run the contract tests only, from `transactions`:
 `uv run python -m pytest tests/contract`. They need `uv` on the PATH. The shared
