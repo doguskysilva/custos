@@ -1,12 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import StaticPool, create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel.pool import StaticPool
 
 from src.components.settings import Settings
 from src.dependencies import get_database, get_settings
 from src.main import app
-from src.schemas import Base
 
 
 @pytest.fixture()
@@ -22,12 +21,11 @@ def get_database_override(get_settings_override: Settings):
         poolclass=StaticPool,
     )
 
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+    SQLModel.metadata.drop_all(bind=engine)
+    SQLModel.metadata.create_all(bind=engine)
 
-    test_session = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     try:
-        db = test_session()
+        db = Session(engine, autoflush=False)
         yield db
     finally:
         db.close()
