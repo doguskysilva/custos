@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fraud analysis request",
+  "description": "Body of POST /analyses on fraud-analyzer. Sent by transactions.",
+  "type": "object",
+  "properties": {
+    "transaction_id": { "type": "integer" },
+    "customer_id": { "type": "string", "format": "uuid" },
+    "amount": { "type": "integer" },
+    "origin": { "type": "string" }
+  },
+  "required": ["transaction_id", "customer_id", "amount", "origin"],
+  "additionalProperties": false
+}

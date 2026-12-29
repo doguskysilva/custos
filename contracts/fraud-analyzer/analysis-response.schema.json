@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fraud analysis response",
+  "description": "Response of POST /analyses on fraud-analyzer. Read by transactions.",
+  "type": "object",
+  "properties": {
+    "transaction_id": { "type": "integer" },
+    "status": { "type": "string", "enum": ["approved", "discarded"] }
+  },
+  "required": ["transaction_id", "status"],
+  "additionalProperties": false
+}

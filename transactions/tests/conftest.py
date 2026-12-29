@@ -4,8 +4,9 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
 from src.components.settings import Settings
-from src.dependencies import get_database, get_settings
+from src.dependencies import get_database, get_fraud_client, get_settings
 from src.main import app
+from tests.fakes import fraud_client_for, unreachable
 
 
 @pytest.fixture()
@@ -36,5 +37,6 @@ def client(get_settings_override, get_database_override):
     # override dependencues
     app.dependency_overrides[get_settings] = lambda: get_settings_override
     app.dependency_overrides[get_database] = lambda: get_database_override
+    app.dependency_overrides[get_fraud_client] = lambda: fraud_client_for(unreachable)
 
     return TestClient(app)

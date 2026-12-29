@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from src.components.database import get_db_session
+from src.components.fraud_analyzer import FraudAnalyzerClient
 from src.components.settings import Settings
 
 
@@ -24,3 +25,13 @@ def get_database(settings: Annotated[Settings, Depends(get_settings)]):
         yield db
     finally:
         db.close()
+
+
+def get_fraud_client(settings: Annotated[Settings, Depends(get_settings)]):
+    client = FraudAnalyzerClient(
+        settings.fraud_analyzer_url, settings.fraud_analyzer_timeout
+    )
+    try:
+        yield client
+    finally:
+        client.close()

@@ -6,6 +6,7 @@ from sqlmodel import Session
 
 from src import dependencies, services, wire
 from src.components.database import init_database
+from src.components.fraud_analyzer import FraudAnalyzerClient
 
 
 @asynccontextmanager
@@ -32,9 +33,10 @@ def version():
     status_code=status.HTTP_201_CREATED,
     response_model=wire.TransactionOut,
 )
-async def create_transaction(
+def create_transaction(
     transaction: wire.TransactionIn,
     db: Session = Depends(dependencies.get_database),
     logger: Logger = Depends(dependencies.get_logger),
+    fraud_client: FraudAnalyzerClient = Depends(dependencies.get_fraud_client),
 ):
-    return services.create_transaction(transaction, db, logger)
+    return services.create_transaction(transaction, db, logger, fraud_client)
