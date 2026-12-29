@@ -4,19 +4,20 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from .models import Status, TransactionBase
+from .models import Origin, TransactionBase
 
 NotificationType = Literal["email", "push", "sms"]
 
 
 class TransactionIn(TransactionBase):
+    origin: Origin
     # Request only: not stored, so it is not a column and not in the response.
     notification_type: NotificationType = "push"
 
 
 class TransactionOut(TransactionBase):
     id: int
-    status: str = Status
+    status: str
 
 
 class FraudAnalysisRequest(BaseModel):

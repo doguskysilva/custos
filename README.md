@@ -86,6 +86,9 @@ example `http://localhost:8081/docs`.
 }
 ```
 
+`origin` is required: `"app"`, `"web"` or `"internal"`. A missing or different
+value gets a `422`.
+
 `amount` is an integer. The response adds the transaction `id` and its `status`.
 
 `notification_type` is optional: `"email"`, `"push"` or `"sms"`, defaulting to
