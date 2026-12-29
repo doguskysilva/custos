@@ -1,11 +1,20 @@
+from contextlib import asynccontextmanager
 from logging import Logger
 
 from fastapi import Depends, FastAPI, status
 from sqlmodel import Session
 
 from src import dependencies, services, wire
+from src.components.database import init_database
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_database(dependencies.get_settings())
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 @app.get("/")

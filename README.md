@@ -62,10 +62,8 @@ example `http://localhost:8081/docs`.
 
 `amount` is an integer. The response adds the transaction `id` and its `status`.
 
-**Known limitation:** outside the tests, nothing creates the database. The
-service expects SQLite at `resources/transactions.db`, but neither that folder
-nor the table is created at startup, so this endpoint does not work on a fresh
-clone.
+Transactions are stored in SQLite at `resources/transactions.db`, inside the
+service folder. The folder and the table are created when the service starts.
 
 ## Tests
 
