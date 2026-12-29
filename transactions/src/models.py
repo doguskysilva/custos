@@ -12,7 +12,7 @@ class TransactionBase(SQLModel):
     # Non-table model: this is what validates requests and shapes responses.
     customer_id: UUID
     amount: int
-    origin: str = Origin
+    origin: str
 
 
 class Transaction(TransactionBase, table=True):
