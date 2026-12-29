@@ -33,7 +33,7 @@ def version():
     status_code=status.HTTP_201_CREATED,
     response_model=wire.TransactionOut,
 )
-async def create_transaction(
+def create_transaction(
     transaction: wire.TransactionIn,
     db: Session = Depends(dependencies.get_database),
     logger: Logger = Depends(dependencies.get_logger),
