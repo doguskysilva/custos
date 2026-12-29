@@ -67,6 +67,8 @@ service folder. The folder and the table are created when the service starts.
 
 ## Tests
 
+Every service has tests. To run one, from its folder:
+
 ```sh
 cd transactions
 uv sync
@@ -76,7 +78,11 @@ uv run python -m pytest
 Lint and format each service with [Ruff](https://docs.astral.sh/ruff/), run
 from its folder: `uv run ruff check` and `uv run ruff format`.
 
-The tests use an in-memory SQLite database.
+The `transactions` tests use an in-memory SQLite database.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs these checks for every
+service on pull requests and pushes to `main`: `uv sync --locked`, Ruff lint and
+format check, pytest, and `docker build`.
 
 ## License
 
